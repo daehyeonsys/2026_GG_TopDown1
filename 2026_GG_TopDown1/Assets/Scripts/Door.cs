@@ -24,6 +24,10 @@ public class Door : MonoBehaviour
     [Header("문 설정")]
     public bool requireWeapons = true;
 
+    [Header("메인 퀘스트")]
+    public MainQuestManager questManager;
+    public bool startCityQuest = false;
+
     private bool playerNearby = false;
     private bool isUnlocked = false;
 
@@ -87,13 +91,20 @@ public class Door : MonoBehaviour
 
     public void Use()
     {
+        if (!playerNearby)
+            return;
+
+        if (dialogueBox != null && dialogueBox.isOpen)
+            return;
+
         UpdateDoorState();
 
         // 무기를 획득하지 않았다면 이동 불가
-        // 기존 열쇠 대화창은 표시하지 않음
         if (!isUnlocked)
         {
-            Debug.Log("무기를 획득해야 문을 열 수 있습니다.");
+            Debug.Log(
+                "무기를 획득해야 문을 열 수 있습니다."
+            );
             return;
         }
 
@@ -105,13 +116,15 @@ public class Door : MonoBehaviour
             return;
         }
 
-        Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
+        Rigidbody2D rb =
+            player.GetComponent<Rigidbody2D>();
 
         if (rb != null)
         {
             rb.linearVelocity = Vector2.zero;
         }
 
+        // 지정된 위치로 이동
         player.position = target.position;
 
         playerNearby = false;
@@ -119,6 +132,21 @@ public class Door : MonoBehaviour
         if (prompt != null && prompt != gameObject)
         {
             prompt.SetActive(false);
+        }
+
+        // 정비소 출구일 경우 도시 탐색 퀘스트 시작
+        if (startCityQuest)
+        {
+            if (questManager != null)
+            {
+                questManager.ExploreCity();
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "Door: Quest Manager가 연결되지 않았습니다."
+                );
+            }
         }
 
         Debug.Log("문을 통과했습니다.");

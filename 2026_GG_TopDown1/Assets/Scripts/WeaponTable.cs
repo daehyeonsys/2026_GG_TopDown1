@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
@@ -40,8 +39,17 @@ public class WeaponTable : MonoBehaviour
 
     void Update()
     {
-        if (!playerNearby || collected)
+        if (!playerNearby)
             return;
+
+        // 이미 무기를 획득했다면 퀘스트 상태 동기화
+        if (collected)
+        {
+            if (questManager != null)
+                questManager.CollectWeapons();
+
+            return;
+        }
 
         if (dialogueBox != null && dialogueBox.isOpen)
             return;
@@ -58,14 +66,28 @@ public class WeaponTable : MonoBehaviour
             return;
 
         weaponSystem.GetWeapons();
+
+        if (!weaponSystem.HasAllWeapons())
+            return;
+
         collected = true;
 
         if (prompt != null)
             prompt.SetActive(false);
 
+        // 무기 획득 후 퀘스트 변경
         if (questManager != null)
+        {
             questManager.CollectWeapons();
+        }
+        else
+        {
+            Debug.LogError(
+                "Quest Manager가 연결되지 않았습니다."
+            );
+        }
 
+        // 무기 획득 UI 표시
         if (pickupPanel != null)
         {
             if (pickupText != null)
@@ -77,6 +99,7 @@ public class WeaponTable : MonoBehaviour
             }
 
             pickupPanel.SetActive(true);
+
             StartCoroutine(HidePickupMessage());
         }
 
@@ -85,7 +108,9 @@ public class WeaponTable : MonoBehaviour
 
     IEnumerator HidePickupMessage()
     {
-        yield return new WaitForSecondsRealtime(displayTime);
+        yield return new WaitForSecondsRealtime(
+            displayTime
+        );
 
         if (pickupPanel != null)
             pickupPanel.SetActive(false);
@@ -97,6 +122,15 @@ public class WeaponTable : MonoBehaviour
             return;
 
         playerNearby = true;
+
+        // 작업대 접근 시 퀘스트 변경
+        if (questManager != null)
+        {
+            if (collected)
+                questManager.CollectWeapons();
+            else
+                questManager.ReachWeaponTable();
+        }
 
         if (!collected && prompt != null)
             prompt.SetActive(true);

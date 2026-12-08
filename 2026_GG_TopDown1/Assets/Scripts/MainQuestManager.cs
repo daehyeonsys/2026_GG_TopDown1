@@ -38,19 +38,14 @@ public class MainQuestManager : MonoBehaviour
 
     void LateUpdate()
     {
-        // 퀘스트 시작 후 패널이 꺼지면 다시 활성화
         if (questStarted && questPanel != null)
         {
             if (!questPanel.activeSelf)
-            {
                 questPanel.SetActive(true);
-                Debug.LogWarning(
-                    "QuestPanel이 비활성화되어 다시 켰습니다."
-                );
-            }
         }
     }
 
+    // 1단계: 메인 퀘스트 시작
     public void StartQuest()
     {
         if (questStarted)
@@ -65,6 +60,7 @@ public class MainQuestManager : MonoBehaviour
         Debug.Log("메인 퀘스트 시작!");
     }
 
+    // 2단계: 작업대 접근
     public void ReachWeaponTable()
     {
         if (!questStarted || questStage != 1)
@@ -74,19 +70,39 @@ public class MainQuestManager : MonoBehaviour
 
         UpdateQuestUI();
         ShowCompleteMessage();
+
+        Debug.Log("작업대 도착 완료!");
     }
 
+    // 3단계: 무기 획득
     public void CollectWeapons()
     {
-        if (!questStarted || questStage != 2)
+        if (!questStarted || questStage >= 3)
             return;
 
         questStage = 3;
 
         UpdateQuestUI();
         ShowCompleteMessage();
+
+        Debug.Log("무기 획득 완료!");
     }
 
+    // 4단계: 도시 탐색 시작
+    public void ExploreCity()
+    {
+        if (!questStarted || questStage != 3)
+            return;
+
+        questStage = 4;
+
+        UpdateQuestUI();
+        ShowCompleteMessage();
+
+        Debug.Log("도시 탐색 퀘스트 시작!");
+    }
+
+    // 현재 퀘스트만 표시
     void UpdateQuestUI()
     {
         if (questPanel != null)
@@ -98,32 +114,37 @@ public class MainQuestManager : MonoBehaviour
         if (questDescriptionText == null)
             return;
 
-        string questList = "";
-
-        if (questStage >= 1)
-        {
-            questList += questStage > 1
-                ? "<color=#8C8C8C>✔ 작업대로 이동하기</color>\n"
-                : "<color=#FFD166>○ 작업대로 이동하기</color>\n";
-        }
-
-        if (questStage >= 2)
-        {
-            questList += questStage > 2
-                ? "<color=#8C8C8C>✔ 장비 챙기기</color>\n"
-                : "<color=#FFD166>○ 장비 챙기기</color>\n";
-        }
-
-        if (questStage >= 3)
-        {
-            questList +=
-                "<color=#FFD166>○ 배달 시작하기</color>";
-        }
-
         questDescriptionText.richText = true;
-        questDescriptionText.text = questList;
+
+        switch (questStage)
+        {
+            case 1:
+                questDescriptionText.text =
+                    "<color=#FFD166>○ 작업대로 이동하기</color>";
+                break;
+
+            case 2:
+                questDescriptionText.text =
+                    "<color=#FFD166>○ 장비 챙기기</color>";
+                break;
+
+            case 3:
+                questDescriptionText.text =
+                    "<color=#FFD166>○ 문 밖으로 나가기</color>";
+                break;
+
+            case 4:
+                questDescriptionText.text =
+                    "<color=#FFD166>○ 도시를 탐색하기</color>";
+                break;
+
+            default:
+                questDescriptionText.text = "";
+                break;
+        }
     }
 
+    // 퀘스트 완료 알림
     void ShowCompleteMessage()
     {
         if (completeText == null)

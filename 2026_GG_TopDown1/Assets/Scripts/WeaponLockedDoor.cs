@@ -24,6 +24,10 @@ public class WeaponLockedDoor : MonoBehaviour
     [Header("설정")]
     public bool requireBothWeapons = true;
 
+    [Header("메인 퀘스트")]
+    public MainQuestManager questManager;
+    public bool startCityQuest = false;
+
     private bool playerNearby = false;
     private bool isUnlocked = false;
 
@@ -101,12 +105,28 @@ public class WeaponLockedDoor : MonoBehaviour
         if (rb != null)
             rb.linearVelocity = Vector2.zero;
 
+        // 플레이어 이동
         player.position = destination.position;
 
         playerNearby = false;
 
         if (prompt != null)
             prompt.SetActive(false);
+
+        // 도시 탐색 메인 퀘스트 시작
+        if (startCityQuest)
+        {
+            if (questManager != null)
+            {
+                questManager.ExploreCity();
+            }
+            else
+            {
+                Debug.LogWarning(
+                    "Quest Manager가 연결되지 않았습니다."
+                );
+            }
+        }
 
         Debug.Log("문을 통과해 다음 장소로 이동했습니다.");
     }
