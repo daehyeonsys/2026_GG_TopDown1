@@ -1,21 +1,27 @@
-
 public static class GameData
 {
+    // 플레이어 능력치
     public static int maxHp = 10;
     public static int hp = 10;
     public static int attack = 2;
     public static int potions = 0;
+    public static int keys = 0;
 
-    public static bool hasPipe;
-    public static bool hasPistol;
-    public static int equippedWeapon;
-    public static bool hasMusicBox;
+    // 무기 상태
+    public static bool hasPipe = false;
+    public static bool hasPistol = false;
+    public static int equippedWeapon = 0;
 
-    public static bool questStarted;
-    public static bool questCompleted;
-    public static int questStage;
+    // 아이템 상태
+    public static bool hasMusicBox = false;
 
-    public static bool hasSavedData;
+    // 퀘스트 상태
+    public static bool questStarted = false;
+    public static bool questCompleted = false;
+    public static int questStage = 0;
+
+    // 씬 이동 데이터
+    public static bool hasSavedData = false;
 
     public static void Reset()
     {
@@ -23,6 +29,7 @@ public static class GameData
         hp = 10;
         attack = 2;
         potions = 0;
+        keys = 0;
 
         hasPipe = false;
         hasPistol = false;
