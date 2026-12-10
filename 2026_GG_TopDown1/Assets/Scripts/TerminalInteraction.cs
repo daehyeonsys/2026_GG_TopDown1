@@ -8,6 +8,7 @@ public class TerminalInteraction : MonoBehaviour
     [Header("단말기 UI")]
     public GameObject terminalPanel;
     public GameObject terminalPrompt;
+    public TerminalAnalysis terminalAnalysis;
 
     [Header("화면 전환")]
     public CanvasGroup fadePanel;
@@ -22,25 +23,24 @@ public class TerminalInteraction : MonoBehaviour
     public AudioSource audioSource;
     public AudioClip bootSound;
 
-    private bool playerNearby = false;
-    private bool terminalOpen = false;
-    private bool transitioning = false;
+    [Header("스토리 진행")]
+    public MainQuestManager questManager;
+    public DialogueLine[] endingLines;
+    public bool storyCompleted;
+
+    private bool playerNearby;
+    private bool terminalOpen;
+    private bool transitioning;
     private bool movementWasEnabled;
 
     void Start()
     {
-        if (terminalPanel != null)
-            terminalPanel.SetActive(false);
+        terminalPanel.SetActive(false);
+        terminalPrompt.SetActive(false);
 
-        if (terminalPrompt != null)
-            terminalPrompt.SetActive(false);
-
-        if (fadePanel != null)
-        {
-            fadePanel.gameObject.SetActive(true);
-            fadePanel.alpha = 0f;
-            fadePanel.blocksRaycasts = false;
-        }
+        fadePanel.gameObject.SetActive(true);
+        fadePanel.alpha = 0f;
+        fadePanel.blocksRaycasts = false;
     }
 
     void Update()
@@ -52,60 +52,45 @@ public class TerminalInteraction : MonoBehaviour
 
         if (terminalOpen)
         {
-            if (kb.escapeKey.wasPressedThisFrame)
+            if (kb.escapeKey.wasPressedThisFrame ||
+                (terminalAnalysis.isFinished &&
+                 kb.eKey.wasPressedThisFrame))
+            {
                 StartCoroutine(CloseTerminal());
+            }
 
             return;
         }
 
-        if (dialogueBox != null && dialogueBox.isOpen)
+        if (dialogueBox.isOpen)
             return;
 
         if (playerNearby && kb.eKey.wasPressedThisFrame)
-        {
             StartCoroutine(OpenTerminal());
-        }
     }
 
     IEnumerator OpenTerminal()
     {
-        if (terminalPanel == null ||
-            fadePanel == null ||
-            playerMovement == null)
-        {
-            Debug.LogError("단말기 Inspector 연결을 확인하세요.");
-            yield break;
-        }
-
         transitioning = true;
+        terminalPrompt.SetActive(false);
 
-        if (terminalPrompt != null)
-            terminalPrompt.SetActive(false);
-
-        // 플레이어 이동 정지
         movementWasEnabled = playerMovement.enabled;
         playerMovement.enabled = false;
 
         if (playerRb != null)
             playerRb.linearVelocity = Vector2.zero;
 
-        // 화면 어두워지기
         fadePanel.transform.SetAsLastSibling();
 
-        yield return StartCoroutine(Fade(0f, 1f));
+        yield return Fade(0f, 1f);
 
-        // 단말기 UI 활성화
         terminalPanel.SetActive(true);
         terminalOpen = true;
 
-        // 부팅 효과음 재생
         if (audioSource != null && bootSound != null)
-        {
             audioSource.PlayOneShot(bootSound);
-        }
 
-        // 화면 밝아지기
-        yield return StartCoroutine(Fade(1f, 0f));
+        yield return Fade(1f, 0f);
 
         transitioning = false;
     }
@@ -114,22 +99,32 @@ public class TerminalInteraction : MonoBehaviour
     {
         transitioning = true;
 
-        // 화면 어두워지기
-        yield return StartCoroutine(Fade(0f, 1f));
+        bool finished = terminalAnalysis.isFinished;
 
-        // 단말기 UI 닫기
+        yield return Fade(0f, 1f);
+
         terminalPanel.SetActive(false);
         terminalOpen = false;
 
-        // 기존 게임 화면 복귀
-        yield return StartCoroutine(Fade(1f, 0f));
+        yield return Fade(1f, 0f);
 
-        // 플레이어 이동 재개
-        if (playerMovement != null)
-            playerMovement.enabled = movementWasEnabled;
+        if (finished && !storyCompleted)
+        {
+            if (endingLines != null && endingLines.Length > 0)
+            {
+                dialogueBox.Show(endingLines);
 
-        if (terminalPrompt != null)
-            terminalPrompt.SetActive(playerNearby);
+                yield return new WaitUntil(
+                    () => !dialogueBox.isOpen
+                );
+
+                questManager.GoToControlCenter();
+                storyCompleted = true;
+            }
+        }
+
+        playerMovement.enabled = movementWasEnabled;
+        terminalPrompt.SetActive(playerNearby);
 
         transitioning = false;
     }
@@ -146,9 +141,7 @@ public class TerminalInteraction : MonoBehaviour
             elapsed += Time.unscaledDeltaTime;
 
             fadePanel.alpha = Mathf.Lerp(
-                from,
-                to,
-                Mathf.Clamp01(elapsed / fadeTime)
+                from, to, elapsed / fadeTime
             );
 
             yield return null;
@@ -166,10 +159,7 @@ public class TerminalInteraction : MonoBehaviour
         playerNearby = true;
 
         if (!terminalOpen && !transitioning)
-        {
-            if (terminalPrompt != null)
-                terminalPrompt.SetActive(true);
-        }
+            terminalPrompt.SetActive(true);
     }
 
     void OnTriggerExit2D(Collider2D other)
@@ -178,8 +168,6 @@ public class TerminalInteraction : MonoBehaviour
             return;
 
         playerNearby = false;
-
-        if (terminalPrompt != null)
-            terminalPrompt.SetActive(false);
+        terminalPrompt.SetActive(false);
     }
 }

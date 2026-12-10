@@ -3,13 +3,13 @@ using UnityEngine;
 
 public class Enemy : MonoBehaviour
 {
-    [Header("기존 추격 설정")]
+    [Header("추격 설정")]
     public float moveSpeed = 2f;
     public float chaseRange = 5f;
     public Transform player;
     public DialogueBox dialogueBox;
 
-    [Header("자동 순찰 설정")]
+    [Header("순찰 설정")]
     public Transform[] patrolPoints;
     public float patrolSpeed = 1.2f;
     public float waitTime = 1f;
@@ -26,13 +26,14 @@ public class Enemy : MonoBehaviour
 
     private Rigidbody2D rb;
     private SpriteRenderer sr;
+    private EnemyKnockback knockback;
 
-    private int patrolIndex = 0;
-    private int direction = 0;
-    private int frameIndex = 0;
+    private int patrolIndex;
+    private int direction;
+    private int frameIndex;
 
-    private float waitTimer = 0f;
-    private float animTimer = 0f;
+    private float waitTimer;
+    private float animTimer;
 
     private int[] walkFrames = { 0, 1, 0, 2 };
 
@@ -40,21 +41,26 @@ public class Enemy : MonoBehaviour
     {
         rb = GetComponent<Rigidbody2D>();
         sr = GetComponent<SpriteRenderer>();
+        knockback = GetComponent<EnemyKnockback>();
 
-        rb.gravityScale = 0f;
+        rb.gravityScale = 0;
         rb.freezeRotation = true;
     }
 
     void FixedUpdate()
     {
-        // 대화 중 이동 정지
+        // 넉백 중에는 기존 이동 중단
+        if (knockback != null && knockback.IsKnockback)
+            return;
+
+        // 대화 중 이동 중단
         if (dialogueBox != null && dialogueBox.isOpen)
         {
             StopMoving();
             return;
         }
 
-        // 플레이어 감지 및 추격
+        // 플레이어 추격
         if (player != null)
         {
             Vector2 toPlayer =
@@ -67,14 +73,13 @@ public class Enemy : MonoBehaviour
             }
         }
 
-        // 플레이어가 감지 범위 밖이면 순찰
         Patrol();
     }
 
+    // 자동 순찰
     void Patrol()
     {
-        if (patrolPoints == null ||
-            patrolPoints.Length == 0)
+        if (patrolPoints == null || patrolPoints.Length == 0)
         {
             StopMoving();
             return;
@@ -104,7 +109,6 @@ public class Enemy : MonoBehaviour
                 (patrolIndex + 1) % patrolPoints.Length;
 
             waitTimer = waitTime;
-
             StopMoving();
             return;
         }
@@ -112,6 +116,7 @@ public class Enemy : MonoBehaviour
         Move(toPoint, patrolSpeed);
     }
 
+    // 적 이동
     void Move(Vector2 targetDirection, float speed)
     {
         if (targetDirection.sqrMagnitude < 0.0001f)
@@ -120,18 +125,16 @@ public class Enemy : MonoBehaviour
             return;
         }
 
-        Vector2 moveDirection =
-            targetDirection.normalized;
+        Vector2 moveDirection = targetDirection.normalized;
 
         float currentSpeed = Mathf.Min(
             speed,
             targetDirection.magnitude / Time.fixedDeltaTime
         );
 
-        rb.linearVelocity =
-            moveDirection * currentSpeed;
+        rb.linearVelocity = moveDirection * currentSpeed;
 
-        // 이동 방향 확인
+        // 이동 방향 판정
         if (Mathf.Abs(moveDirection.x) >
             Mathf.Abs(moveDirection.y))
         {
@@ -145,39 +148,29 @@ public class Enemy : MonoBehaviour
         Animate(true);
     }
 
+    // 이동 정지
     void StopMoving()
     {
         rb.linearVelocity = Vector2.zero;
         Animate(false);
     }
 
-    void Animate(bool moving)
+    // 이동 애니메이션
+    void Animate(bool isMoving)
     {
-        Sprite[] sprites = downSprites;
-
-        switch (direction)
+        Sprite[] sprites = direction switch
         {
-            case 0:
-                sprites = downSprites;
-                break;
-
-            case 1:
-                sprites = upSprites;
-                break;
-
-            case 2:
-                sprites = leftSprites;
-                break;
-
-            case 3:
-                sprites = rightSprites;
-                break;
-        }
+            0 => downSprites,
+            1 => upSprites,
+            2 => leftSprites,
+            3 => rightSprites,
+            _ => downSprites
+        };
 
         if (sprites == null || sprites.Length < 3)
             return;
 
-        if (!moving)
+        if (!isMoving)
         {
             frameIndex = 0;
             animTimer = 0f;
@@ -193,28 +186,23 @@ public class Enemy : MonoBehaviour
         if (animTimer >= frameTime)
         {
             animTimer = 0f;
-
             frameIndex =
                 (frameIndex + 1) % walkFrames.Length;
         }
 
-        int index = walkFrames[frameIndex];
+        Sprite currentSprite = sprites[walkFrames[frameIndex]];
 
-        if (sprites[index] != null)
-        {
-            sr.sprite = sprites[index];
-        }
+        if (currentSprite != null)
+            sr.sprite = currentSprite;
     }
 
-    // Scene 화면에서 순찰 경로 표시
+    // Scene 화면 범위 표시
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.red;
-        Gizmos.DrawWireSphere(
-            transform.position, chaseRange
-        );
+        Gizmos.DrawWireSphere(transform.position, chaseRange);
 
-        if (patrolPoints == null)
+        if (patrolPoints == null || patrolPoints.Length == 0)
             return;
 
         Gizmos.color = Color.yellow;
@@ -224,9 +212,8 @@ public class Enemy : MonoBehaviour
             if (patrolPoints[i] == null)
                 continue;
 
-            Gizmos.DrawSphere(
-                patrolPoints[i].position, 0.15f
-            );
+            Gizmos.DrawWireSphere(
+                patrolPoints[i].position, 0.1f);
 
             int next = (i + 1) % patrolPoints.Length;
 

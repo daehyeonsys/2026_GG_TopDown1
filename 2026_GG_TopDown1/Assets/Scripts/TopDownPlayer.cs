@@ -35,6 +35,28 @@ public class TopDownPlayerFixed : MonoBehaviour
     private int previousWeapon = -1;
     private int previousDirection = -1;
 
+    // 공격 상태
+    public bool IsAttacking { get; private set; }
+
+    // 현재 바라보는 방향
+    public int FacingDirection => GetDirection();
+
+    public Vector2 FacingVector
+    {
+        get
+        {
+            switch (GetDirection())
+            {
+                case 0: return Vector2.down;
+                case 1: return Vector2.up;
+                case 2: return Vector2.left;
+                case 3: return Vector2.right;
+            }
+
+            return Vector2.down;
+        }
+    }
+
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -52,14 +74,46 @@ public class TopDownPlayerFixed : MonoBehaviour
     {
         moveInput = value.Get<Vector2>();
 
-        if (moveInput != Vector2.zero)
+        if (!IsAttacking && moveInput != Vector2.zero)
         {
             facingDir = moveInput;
         }
     }
 
+    // 공격 시작 및 종료
+    public void SetAttacking(bool attacking)
+    {
+        IsAttacking = attacking;
+
+        if (attacking)
+        {
+            rb.linearVelocity = Vector2.zero;
+        }
+        else
+        {
+            frameIndex = 0;
+            frameTimer = 0f;
+
+            if (moveInput != Vector2.zero)
+                facingDir = moveInput;
+        }
+    }
+
+    // 공격 스프라이트 표시
+    public void SetAttackSprite(Sprite sprite)
+    {
+        if (sprite != null)
+        {
+            sr.sprite = sprite;
+        }
+    }
+
     void Update()
     {
+        // 공격 중에는 걷기 애니메이션 정지
+        if (IsAttacking)
+            return;
+
         Vector2 movement = moveInput;
 
         if (dialogueBox != null && dialogueBox.isOpen)
@@ -128,6 +182,13 @@ public class TopDownPlayerFixed : MonoBehaviour
 
     void FixedUpdate()
     {
+        // 공격 중 이동 정지
+        if (IsAttacking)
+        {
+            rb.linearVelocity = Vector2.zero;
+            return;
+        }
+
         Vector2 movement = moveInput;
 
         if (dialogueBox != null && dialogueBox.isOpen)
@@ -150,7 +211,6 @@ public class TopDownPlayerFixed : MonoBehaviour
 
     Sprite[] GetCurrentSprites(int direction)
     {
-        // 무기 장착 중이면 무기 스프라이트 사용
         if (weaponSystem != null &&
             weaponSystem.equippedWeapon != 0)
         {
@@ -165,20 +225,12 @@ public class TopDownPlayerFixed : MonoBehaviour
             }
         }
 
-        // 무기를 장착하지 않았다면 기본 스프라이트
         switch (direction)
         {
-            case 0:
-                return downSprites;
-
-            case 1:
-                return upSprites;
-
-            case 2:
-                return leftSprites;
-
-            case 3:
-                return rightSprites;
+            case 0: return downSprites;
+            case 1: return upSprites;
+            case 2: return leftSprites;
+            case 3: return rightSprites;
         }
 
         return downSprites;
