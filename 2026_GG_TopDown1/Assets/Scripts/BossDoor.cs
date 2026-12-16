@@ -10,6 +10,7 @@ public class BossDoor : MonoBehaviour
     public DialogueBox dialogueBox;
     public GameObject prompt;
     public DialogueLine[] lockedLines;
+    public DialogueLine[] openLines;
 
     [Header("적 습격")]
     public EnemySpawner enemySpawner;
@@ -54,18 +55,18 @@ public class BossDoor : MonoBehaviour
         if (!Keyboard.current.eKey.wasPressedThisFrame)
             return;
 
+        interacting = true;
+
         if (!checkedDoor)
         {
-            interacting = true;
             StartCoroutine(FirstInvestigation());
         }
         else if (GameData.keys >= requiredKeys)
         {
-            OpenDoor();
+            StartCoroutine(OpenDoor());
         }
         else
         {
-            interacting = true;
             StartCoroutine(NeedKeys());
         }
     }
@@ -118,17 +119,29 @@ public class BossDoor : MonoBehaviour
         interacting = false;
     }
 
-    void OpenDoor()
+    IEnumerator OpenDoor()
     {
+        HidePrompt();
+
+        yield return null;
+
+        if (openLines != null && openLines.Length > 0)
+        {
+            dialogueBox.Show(openLines);
+
+            yield return new WaitUntil(
+                () => !dialogueBox.isOpen);
+        }
+
         if (!Application.CanStreamedLevelBeLoaded(nextScene))
         {
             Debug.LogError("씬 등록 필요: " + nextScene);
-            return;
+
+            interacting = false;
+            yield break;
         }
 
         loading = true;
-
-        HidePrompt();
 
         WeaponSystem weapon =
             FindFirstObjectByType<WeaponSystem>();

@@ -15463,14 +15463,14 @@ MonoBehaviour:
   progressText: {fileID: 744340257}
   statusText: {fileID: 599286235}
   progressBackground: {fileID: 0}
-  analysisTime: 8
+  analysisTime: 5
   completeWaitTime: 1.5
   audioLogPanel: {fileID: 48855673}
   audioLogTitle: {fileID: 1089617320}
   audioStatusText: {fileID: 222127239}
   subtitleText: {fileID: 2130296639}
   exitText: {fileID: 1704864103}
-  subtitleDuration: 5
+  subtitleDuration: 3.5
   subtitlePause: 0.4
   subtitles:
   - "\uBBF8\uC544... \uB124\uAC00 \uC774 \uAE30\uB85D\uC744 \uB4E3\uACE0 \uC788\uB2E4\uBA74,"

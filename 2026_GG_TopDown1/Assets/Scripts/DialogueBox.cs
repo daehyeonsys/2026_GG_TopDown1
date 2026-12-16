@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -14,6 +13,7 @@ public class DialogueBox : MonoBehaviour
     [Header("캐릭터별 일러스트 UI")]
     public Image rowenPortraitImage;
     public Image kaiPortraitImage;
+    public Image sentinelPortraitImage;
 
     [Header("선택지 UI")]
     public GameObject choicePanel;
@@ -179,19 +179,29 @@ public class DialogueBox : MonoBehaviour
 
         string speakerName = speaker.Trim();
 
+        // 로웬 일러스트
         if (speakerName == "로웬")
         {
             if (rowenPortraitImage != null)
                 rowenPortraitImage.gameObject.SetActive(true);
         }
+
+        // 카이 일러스트
         else if (speakerName == "카이")
         {
             if (kaiPortraitImage != null)
                 kaiPortraitImage.gameObject.SetActive(true);
         }
+
+        // 센티널-07 일러스트
+        else if (speakerName == "센티널-07")
+        {
+            if (sentinelPortraitImage != null)
+                sentinelPortraitImage.gameObject.SetActive(true);
+        }
     }
 
-    // 일러스트 숨기기
+    // 모든 일러스트 숨기기
     void HideAllPortraits()
     {
         if (rowenPortraitImage != null)
@@ -199,6 +209,9 @@ public class DialogueBox : MonoBehaviour
 
         if (kaiPortraitImage != null)
             kaiPortraitImage.gameObject.SetActive(false);
+
+        if (sentinelPortraitImage != null)
+            sentinelPortraitImage.gameObject.SetActive(false);
     }
 
     // 다음 대사
@@ -293,7 +306,6 @@ public class DialogueBox : MonoBehaviour
 
         Close();
 
-        // 선택지 이벤트 실행
         if (number == 1)
         {
             selectedTalk.onChoice1?.Invoke();
@@ -305,8 +317,6 @@ public class DialogueBox : MonoBehaviour
             Debug.Log("2번 선택지 선택");
         }
 
-        // 선택지 이벤트에서 새 대화를 열었다면
-        // 이전 대화의 보상은 실행하지 않음
         if (!isOpen)
         {
             ProcessDialogueRewards(selectedTalk);
