@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -21,7 +22,7 @@ public class DialogueBox : MonoBehaviour
     public TMP_Text choiceText2;
 
     [Header("대화 상태")]
-    public bool isOpen = false;
+    public bool isOpen;
     public Talk nearTalk;
     public Door nearDoor;
 
@@ -33,21 +34,41 @@ public class DialogueBox : MonoBehaviour
     public MainQuestManager questManager;
     public Talk questStartTalk;
 
+    [Header("연출 상태")]
+    public bool interactionLocked;
+
+    [Header("미아 엔딩")]
+    public Talk endingTalk;
+    public MiaEndingController endingController;
+
     private Talk current;
     private DialogueLine[] lines;
-    private int index = 0;
-    private bool choosing = false;
+    private int index;
+    private bool choosing;
+    private Action dialogueCompleted;
+
+    private Sprite rowenDefaultSprite;
+    private Sprite kaiDefaultSprite;
+    private Sprite sentinelDefaultSprite;
+
+    void Awake()
+    {
+        if (rowenPortraitImage != null)
+            rowenDefaultSprite = rowenPortraitImage.sprite;
+
+        if (kaiPortraitImage != null)
+            kaiDefaultSprite = kaiPortraitImage.sprite;
+
+        if (sentinelPortraitImage != null)
+            sentinelDefaultSprite = sentinelPortraitImage.sprite;
+    }
 
     void Start()
     {
-        isOpen = false;
-        choosing = false;
+        isOpen = choosing = false;
 
-        if (panel != null)
-            panel.SetActive(false);
-
-        if (choicePanel != null)
-            choicePanel.SetActive(false);
+        SetActive(panel, false);
+        SetActive(choicePanel, false);
 
         HideAllPortraits();
     }
@@ -59,84 +80,82 @@ public class DialogueBox : MonoBehaviour
         if (kb == null)
             return;
 
-        // 선택지 입력
         if (choosing)
         {
             if (kb.digit1Key.wasPressedThisFrame ||
                 kb.numpad1Key.wasPressedThisFrame)
-            {
                 Choose(1);
-            }
+
             else if (kb.digit2Key.wasPressedThisFrame ||
                      kb.numpad2Key.wasPressedThisFrame)
-            {
                 Choose(2);
-            }
 
             return;
         }
 
-        // E키 대화 및 문 상호작용
-        if (kb.eKey.wasPressedThisFrame)
+        if (!kb.eKey.wasPressedThisFrame)
+            return;
+
+        if (isOpen)
+            Next();
+
+        else if (!interactionLocked)
         {
-            if (isOpen)
-            {
-                Next();
-            }
-            else if (nearTalk != null)
-            {
+            if (nearTalk != null)
                 Open(nearTalk);
-            }
+
             else if (nearDoor != null)
-            {
                 nearDoor.Use();
-            }
         }
     }
 
     // NPC 대화 시작
     public void Open(Talk talk)
     {
-        if (talk == null ||
-            talk.lines == null ||
-            talk.lines.Length == 0)
+        if (interactionLocked || talk == null)
+            return;
+
+        if (talk.lines == null || talk.lines.Length == 0)
         {
             Debug.LogWarning("대화 내용이 없습니다.");
             return;
         }
 
-        current = talk;
-        lines = talk.lines;
-        index = 0;
-        choosing = false;
-        isOpen = true;
-
-        if (panel != null)
-            panel.SetActive(true);
-
-        if (choicePanel != null)
-            choicePanel.SetActive(false);
-
-        ShowLine();
+        BeginDialogue(talk.lines, talk, null);
     }
 
-    // 기존 Show 함수 호환
+    // 연출용 대화
     public void Show(DialogueLine[] newLines)
     {
-        if (newLines == null || newLines.Length == 0)
-            return;
+        Show(newLines, null);
+    }
 
-        current = null;
+    public void Show(DialogueLine[] newLines, Action onCompleted)
+    {
+        if (newLines == null || newLines.Length == 0)
+        {
+            onCompleted?.Invoke();
+            return;
+        }
+
+        BeginDialogue(newLines, null, onCompleted);
+    }
+
+    void BeginDialogue(
+        DialogueLine[] newLines,
+        Talk talk,
+        Action onCompleted)
+    {
+        current = talk;
         lines = newLines;
+        dialogueCompleted = onCompleted;
+
         index = 0;
         choosing = false;
         isOpen = true;
 
-        if (panel != null)
-            panel.SetActive(true);
-
-        if (choicePanel != null)
-            choicePanel.SetActive(false);
+        SetActive(panel, true);
+        SetActive(choicePanel, false);
 
         ShowLine();
     }
@@ -144,9 +163,7 @@ public class DialogueBox : MonoBehaviour
     // 현재 대사 표시
     void ShowLine()
     {
-        if (lines == null ||
-            index < 0 ||
-            index >= lines.Length)
+        if (lines == null || index >= lines.Length)
             return;
 
         DialogueLine line = lines[index];
@@ -157,51 +174,55 @@ public class DialogueBox : MonoBehaviour
         if (bodyText != null)
             bodyText.text = line.text;
 
-        UpdatePortrait(line.speaker);
+        UpdatePortrait(line);
 
-        bool isLast = index == lines.Length - 1;
-
-        if (isLast &&
+        // 미아 엔딩 대화에서는 선택지 표시 금지
+        if (index == lines.Length - 1 &&
             current != null &&
+            current != endingTalk &&
             !string.IsNullOrWhiteSpace(current.choice1))
         {
             ShowChoices();
         }
     }
 
-    // 캐릭터 일러스트 변경
-    void UpdatePortrait(string speaker)
+    // 캐릭터 일러스트
+    void UpdatePortrait(DialogueLine line)
     {
         HideAllPortraits();
 
-        if (string.IsNullOrWhiteSpace(speaker))
+        Image portrait = null;
+        Sprite defaultSprite = null;
+
+        switch (line.speaker?.Trim())
+        {
+            case "로웬":
+            case "미아":
+                portrait = rowenPortraitImage;
+                defaultSprite = rowenDefaultSprite;
+                break;
+
+            case "카이":
+                portrait = kaiPortraitImage;
+                defaultSprite = kaiDefaultSprite;
+                break;
+
+            case "센티널-07":
+                portrait = sentinelPortraitImage;
+                defaultSprite = sentinelDefaultSprite;
+                break;
+        }
+
+        if (portrait == null)
             return;
 
-        string speakerName = speaker.Trim();
+        portrait.sprite = line.portrait != null
+            ? line.portrait
+            : defaultSprite;
 
-        // 로웬 일러스트
-        if (speakerName == "로웬")
-        {
-            if (rowenPortraitImage != null)
-                rowenPortraitImage.gameObject.SetActive(true);
-        }
-
-        // 카이 일러스트
-        else if (speakerName == "카이")
-        {
-            if (kaiPortraitImage != null)
-                kaiPortraitImage.gameObject.SetActive(true);
-        }
-
-        // 센티널-07 일러스트
-        else if (speakerName == "센티널-07")
-        {
-            if (sentinelPortraitImage != null)
-                sentinelPortraitImage.gameObject.SetActive(true);
-        }
+        portrait.gameObject.SetActive(portrait.sprite != null);
     }
 
-    // 모든 일러스트 숨기기
     void HideAllPortraits()
     {
         if (rowenPortraitImage != null)
@@ -225,54 +246,58 @@ public class DialogueBox : MonoBehaviour
         if (lines != null && index < lines.Length)
         {
             ShowLine();
+            return;
         }
-        else
+
+        Talk finishedTalk = current;
+
+        Close();
+
+        // 미아 마지막 대화 종료
+        if (finishedTalk != null && finishedTalk == endingTalk)
         {
-            Talk finishedTalk = current;
+            if (questManager != null)
+                questManager.CompleteFinalQuest();
 
-            Close();
+            if (endingController != null)
+            {
+                interactionLocked = true;
+                endingController.PlayEnding();
+            }
+            else
+            {
+                Debug.LogWarning("Ending Controller 연결 필요");
+            }
 
-            ProcessDialogueRewards(finishedTalk);
+            return;
         }
+
+        ProcessDialogueRewards(finishedTalk);
     }
 
-    // 대화 종료 후 보상 및 퀘스트 처리
+    // 대화 보상 및 퀘스트 시작
     void ProcessDialogueRewards(Talk finishedTalk)
     {
         if (finishedTalk == null)
             return;
 
-        // 음악 상자 획득
-        if (finishedTalk == musicBoxRewardTalk)
+        if (finishedTalk == musicBoxRewardTalk &&
+            itemPickupUI != null)
         {
-            if (itemPickupUI != null)
-            {
-                itemPickupUI.GetMusicBox();
-                Debug.Log("음악 상자 획득!");
-            }
+            itemPickupUI.GetMusicBox();
         }
 
-        // 메인 퀘스트 시작
-        if (finishedTalk == questStartTalk)
+        if (finishedTalk == questStartTalk &&
+            questManager != null)
         {
-            if (questManager != null)
-            {
-                questManager.StartQuest();
-                Debug.Log("로웬 대화 완료! 메인 퀘스트 시작!");
-            }
-            else
-            {
-                Debug.LogWarning(
-                    "MainQuestManager가 연결되지 않았습니다."
-                );
-            }
+            questManager.StartQuest();
         }
     }
 
     // 선택지 표시
     void ShowChoices()
     {
-        if (current == null)
+        if (current == null || choicePanel == null)
             return;
 
         choosing = true;
@@ -283,23 +308,14 @@ public class DialogueBox : MonoBehaviour
         if (choiceText2 != null)
             choiceText2.text = "2. " + current.choice2;
 
-        if (choicePanel != null)
-        {
-            choicePanel.SetActive(true);
-            Debug.Log("선택지 표시 성공!");
-        }
-        else
-        {
-            Debug.LogError(
-                "Choice Panel이 연결되지 않았습니다."
-            );
-        }
+        SetActive(choicePanel, true);
     }
 
     // 선택지 실행
     public void Choose(int number)
     {
-        if (!choosing || current == null)
+        if (!choosing || current == null ||
+            (number != 1 && number != 2))
             return;
 
         Talk selectedTalk = current;
@@ -307,38 +323,38 @@ public class DialogueBox : MonoBehaviour
         Close();
 
         if (number == 1)
-        {
             selectedTalk.onChoice1?.Invoke();
-            Debug.Log("1번 선택지 선택");
-        }
-        else if (number == 2)
-        {
+        else
             selectedTalk.onChoice2?.Invoke();
-            Debug.Log("2번 선택지 선택");
-        }
 
         if (!isOpen)
-        {
             ProcessDialogueRewards(selectedTalk);
-        }
     }
 
     // 대화 종료
     void Close()
     {
-        choosing = false;
-        isOpen = false;
+        Action completed = dialogueCompleted;
+        dialogueCompleted = null;
 
+        choosing = isOpen = false;
         current = null;
         lines = null;
         index = 0;
 
         HideAllPortraits();
 
-        if (choicePanel != null)
-            choicePanel.SetActive(false);
+        SetActive(choicePanel, false);
+        SetActive(panel, false);
 
-        if (panel != null)
-            panel.SetActive(false);
+        Debug.Log("[DialogueBox] 대화 종료");
+
+        completed?.Invoke();
+    }
+
+    void SetActive(GameObject obj, bool active)
+    {
+        if (obj != null)
+            obj.SetActive(active);
     }
 }

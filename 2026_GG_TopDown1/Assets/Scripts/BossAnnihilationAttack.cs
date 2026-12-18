@@ -17,7 +17,7 @@ public class BossAnnihilationAttack : MonoBehaviour
     public Transform player;
     public PlayerStats playerStats;
 
-    [Header("전체 공격 범위")]
+    [Header("전투 구역")]
     public Transform arenaCenter;
     public Vector2 arenaSize = new Vector2(20f, 12f);
 
@@ -29,25 +29,29 @@ public class BossAnnihilationAttack : MonoBehaviour
     public GameObject warningPrefab;
     public GameObject annihilationPrefab;
 
+    [Header("플라즈마 이펙트 설정")]
+    public GameObject plasmaEffectPrefab;
+
+    public Vector2 plasmaTileSize =
+        new Vector2(3f, 3f);
+
+    public int effectSortingOrder = 6;
+
     [Header("공격 설정")]
     public int damage = 4;
     public float warningTime = 3f;
     public float attackDuration = 1f;
 
-    private bool attacking = false;
+    private bool attacking;
 
     private List<GameObject> spawnedObjects =
         new List<GameObject>();
 
     bool CanAttack()
     {
-        if (GameData.hp <= 0)
-            return false;
-
-        if (bossHealth != null && bossHealth.IsDead)
-            return false;
-
-        return true;
+        return GameData.hp > 0 &&
+               bossHealth != null &&
+               !bossHealth.IsDead;
     }
 
     public IEnumerator Attack()
@@ -57,21 +61,31 @@ public class BossAnnihilationAttack : MonoBehaviour
         if (attacking || !CanAttack())
             yield break;
 
-        if (arenaCenter == null)
+        if (arenaCenter == null ||
+            player == null ||
+            playerStats == null ||
+            warningPrefab == null ||
+            plasmaEffectPrefab == null)
         {
-            Debug.LogError("[섬멸] Arena Center 연결 필요");
+            Debug.LogError(
+                "섬멸 공격 Inspector 연결 확인"
+            );
+
             yield break;
         }
 
-        if (warningPrefab == null)
-        {
-            Debug.LogError("[섬멸] Warning Prefab 연결 필요");
-            yield break;
-        }
+        AnnihilationEffect effectScript =
+            plasmaEffectPrefab
+                .GetComponent<AnnihilationEffect>();
 
-        if (player == null || playerStats == null)
+        if (effectScript == null ||
+            effectScript.effectSprites == null ||
+            effectScript.effectSprites.Length == 0)
         {
-            Debug.LogError("[섬멸] Player 연결 필요");
+            Debug.LogError(
+                "플라즈마 프리팹 스크립트 및 스프라이트 확인"
+            );
+
             yield break;
         }
 
@@ -82,119 +96,40 @@ public class BossAnnihilationAttack : MonoBehaviour
         if (bossIdle != null)
             bossIdle.enabled = false;
 
-        // 전체 공격 범위 설정
-        Vector2 center = arenaCenter.position;
+        // 전투 구역 계산
+        Rect arena = new Rect(
+            arenaCenter.position.x - arenaSize.x / 2f,
+            arenaCenter.position.y - arenaSize.y / 2f,
+            arenaSize.x,
+            arenaSize.y
+        );
 
-        float width = Mathf.Max(1f, arenaSize.x);
-        float height = Mathf.Max(1f, arenaSize.y);
+        // 안전 구역 선택
+        Rect safe = GetSafeArea(arena);
 
-        float left = center.x - width / 2f;
-        float right = center.x + width / 2f;
-        float bottom = center.y - height / 2f;
-        float top = center.y + height / 2f;
+        // 안전 구역을 제외한 공격 범위 계산
+        List<Rect> attackAreas =
+            GetAttackAreas(arena, safe);
 
-        float safeWidth = Mathf.Clamp(
-            safeSize.x, 0.1f, width * 0.9f);
+        // 1. 경고 발판 생성
+        List<GameObject> warnings =
+            new List<GameObject>();
 
-        float safeHeight = Mathf.Clamp(
-            safeSize.y, 0.1f, height * 0.9f);
-
-        // 안전 구역 후보 수집
-        List<Transform> available =
-            new List<Transform>();
-
-        if (safePoints != null)
+        foreach (Rect area in attackAreas)
         {
-            foreach (Transform point in safePoints)
-            {
-                if (point != null)
-                    available.Add(point);
-            }
-        }
-
-        // 안전 구역 미연결 시 맵 중앙 사용
-        Vector2 safeCenter = center;
-
-        if (available.Count > 0)
-        {
-            safeCenter = available[
-                Random.Range(0, available.Count)].position;
-        }
-        else
-        {
-            Debug.LogWarning(
-                "[섬멸] 안전 구역 미연결: 중앙 사용");
-        }
-
-        // 안전 구역을 공격 범위 내부로 제한
-        safeCenter.x = Mathf.Clamp(
-            safeCenter.x,
-            left + safeWidth / 2f,
-            right - safeWidth / 2f);
-
-        safeCenter.y = Mathf.Clamp(
-            safeCenter.y,
-            bottom + safeHeight / 2f,
-            top - safeHeight / 2f);
-
-        float safeLeft =
-            safeCenter.x - safeWidth / 2f;
-
-        float safeRight =
-            safeCenter.x + safeWidth / 2f;
-
-        float safeBottom =
-            safeCenter.y - safeHeight / 2f;
-
-        float safeTop =
-            safeCenter.y + safeHeight / 2f;
-
-        Rect arenaRect = Rect.MinMaxRect(
-            left, bottom, right, top);
-
-        Rect safeRect = Rect.MinMaxRect(
-            safeLeft, safeBottom,
-            safeRight, safeTop);
-
-        // 안전 구역을 제외한 4개 공격 영역
-        List<Rect> attackRects =
-            new List<Rect>();
-
-        AddRect(
-            attackRects,
-            left, bottom,
-            safeLeft, top);
-
-        AddRect(
-            attackRects,
-            safeRight, bottom,
-            right, top);
-
-        AddRect(
-            attackRects,
-            safeLeft, safeTop,
-            safeRight, top);
-
-        AddRect(
-            attackRects,
-            safeLeft, bottom,
-            safeRight, safeBottom);
-
-        Debug.Log("[섬멸] 경고 발판 생성");
-
-        // 빨간색 경고 발판 생성
-        foreach (Rect rect in attackRects)
-        {
-            SpawnEffect(
+            GameObject warning = SpawnArea(
                 warningPrefab,
-                rect,
-                new Color(1f, 0.1f, 0.1f, 0.45f),
-                5);
+                area,
+                new Color(1f, 0.05f, 0.05f, 0.35f),
+                5
+            );
+
+            warnings.Add(warning);
         }
 
+        // 2. 보스 에너지 충전
         float elapsed = 0f;
 
-        // 공격 준비 애니메이션
         while (elapsed < warningTime)
         {
             if (!CanAttack())
@@ -206,145 +141,297 @@ public class BossAnnihilationAttack : MonoBehaviour
             elapsed += Time.deltaTime;
 
             float progress = Mathf.Clamp01(
-                elapsed / Mathf.Max(0.01f, warningTime));
+                elapsed / Mathf.Max(0.01f, warningTime)
+            );
 
-            if (progress < 0.33f)
-                SetFrame(0);
-            else if (progress < 0.66f)
-                SetFrame(1);
-            else
-                SetFrame(2);
+            int frame = Mathf.Min(
+                2,
+                Mathf.FloorToInt(progress * 3f)
+            );
+
+            SetFrame(frame);
 
             float alpha = Mathf.Lerp(
-                0.35f, 0.8f, progress);
+                0.35f,
+                0.8f,
+                progress
+            );
 
-            foreach (GameObject obj in spawnedObjects)
+            foreach (GameObject warning in warnings)
             {
-                if (obj == null)
+                if (warning == null)
                     continue;
 
                 SpriteRenderer sr =
-                    obj.GetComponent<SpriteRenderer>();
+                    warning.GetComponent<SpriteRenderer>();
 
                 if (sr != null)
                 {
                     sr.color = new Color(
-                        1f, 0.1f, 0.1f, alpha);
+                        1f, 0.05f, 0.05f, alpha
+                    );
                 }
             }
 
             yield return null;
         }
 
-        if (!CanAttack())
+        // 경고 발판 제거
+        foreach (GameObject warning in warnings)
         {
-            FinishAttack();
-            yield break;
+            RemoveObject(warning);
         }
 
-        // 경고 발판 제거
-        ClearEffects();
-
-        // 공격 발동 애니메이션
+        // 3. 보스 공격 발동
         SetFrame(3);
 
-        Debug.Log("[섬멸] 공격 발동!");
+        Debug.Log("[섬멸] 플라즈마 방출");
 
-        // 공격 효과 미연결 시 경고 프리팹 사용
-        GameObject effectPrefab =
-            annihilationPrefab != null
-            ? annihilationPrefab
-            : warningPrefab;
-
-        foreach (Rect rect in attackRects)
+        // 공격 구역 전체에 플라즈마 생성
+        foreach (Rect area in attackAreas)
         {
-            SpawnEffect(
-                effectPrefab,
-                rect,
-                new Color(1f, 0.25f, 0.1f, 0.85f),
-                6);
+            SpawnPlasmaArea(area);
         }
 
-        bool playerHit = false;
+        // 4. 플레이어 피해 판정
+        Vector2 playerPosition = player.position;
+
+        if (arena.Contains(playerPosition) &&
+            !safe.Contains(playerPosition))
+        {
+            playerStats.Damage(damage);
+
+            Debug.Log(
+                "[섬멸] 플레이어 피해: " + damage
+            );
+        }
+
+        // 이펙트가 끝까지 재생되도록 대기
+        float animationDuration =
+            effectScript.effectSprites.Length *
+            Mathf.Max(0.01f, effectScript.frameTime);
+
+        float duration = Mathf.Max(
+            attackDuration,
+            animationDuration
+        );
 
         elapsed = 0f;
 
-        // 공격 유지 및 피해 판정
-        while (elapsed < attackDuration)
+        while (elapsed < duration)
         {
             if (!CanAttack())
-                break;
+            {
+                FinishAttack();
+                yield break;
+            }
 
             elapsed += Time.deltaTime;
 
             SetFrame(3);
-
-            Vector2 playerPosition = player.position;
-
-            bool insideArena =
-                arenaRect.Contains(playerPosition);
-
-            bool insideSafe =
-                safeRect.Contains(playerPosition);
-
-            if (!playerHit &&
-                insideArena &&
-                !insideSafe)
-            {
-                playerHit = true;
-
-                playerStats.Damage(damage);
-
-                Debug.Log("[섬멸] 플레이어 피해: " + damage);
-            }
 
             yield return null;
         }
 
         ClearEffects();
 
-        // 공격 종료 애니메이션
-        if (CanAttack())
-        {
-            SetFrame(4);
+        // 5. 보스 공격 종료
+        SetFrame(4);
 
-            yield return new WaitForSeconds(frameTime);
-        }
+        yield return new WaitForSeconds(frameTime);
 
         FinishAttack();
 
         Debug.Log("[섬멸] 공격 종료");
     }
 
-    void AddRect(
-        List<Rect> rects,
-        float xMin,
-        float yMin,
-        float xMax,
-        float yMax)
+    // 안전 구역 무작위 선택
+    Rect GetSafeArea(Rect arena)
     {
-        if (xMax <= xMin || yMax <= yMin)
-            return;
+        Vector2 center = arena.center;
 
-        rects.Add(Rect.MinMaxRect(
-            xMin, yMin, xMax, yMax));
+        List<Transform> validPoints =
+            new List<Transform>();
+
+        if (safePoints != null)
+        {
+            foreach (Transform point in safePoints)
+            {
+                if (point != null)
+                    validPoints.Add(point);
+            }
+        }
+
+        if (validPoints.Count > 0)
+        {
+            int index = Random.Range(
+                0,
+                validPoints.Count
+            );
+
+            center = validPoints[index].position;
+        }
+
+        float width = Mathf.Clamp(
+            safeSize.x, 0.01f, arena.width
+        );
+
+        float height = Mathf.Clamp(
+            safeSize.y, 0.01f, arena.height
+        );
+
+        center.x = Mathf.Clamp(
+            center.x,
+            arena.xMin + width / 2f,
+            arena.xMax - width / 2f
+        );
+
+        center.y = Mathf.Clamp(
+            center.y,
+            arena.yMin + height / 2f,
+            arena.yMax - height / 2f
+        );
+
+        return new Rect(
+            center.x - width / 2f,
+            center.y - height / 2f,
+            width,
+            height
+        );
     }
 
-    void SpawnEffect(
+    // 안전 구역을 제외한 4개 영역 계산
+    List<Rect> GetAttackAreas(
+        Rect arena,
+        Rect safe)
+    {
+        List<Rect> areas = new List<Rect>();
+
+        // 왼쪽
+        AddArea(
+            areas,
+            arena.xMin,
+            arena.yMin,
+            safe.xMin - arena.xMin,
+            arena.height
+        );
+
+        // 오른쪽
+        AddArea(
+            areas,
+            safe.xMax,
+            arena.yMin,
+            arena.xMax - safe.xMax,
+            arena.height
+        );
+
+        // 위쪽
+        AddArea(
+            areas,
+            safe.xMin,
+            safe.yMax,
+            safe.width,
+            arena.yMax - safe.yMax
+        );
+
+        // 아래쪽
+        AddArea(
+            areas,
+            safe.xMin,
+            arena.yMin,
+            safe.width,
+            safe.yMin - arena.yMin
+        );
+
+        return areas;
+    }
+
+    void AddArea(
+        List<Rect> areas,
+        float x,
+        float y,
+        float width,
+        float height)
+    {
+        if (width > 0.01f && height > 0.01f)
+        {
+            areas.Add(
+                new Rect(x, y, width, height)
+            );
+        }
+    }
+
+    // 공격 영역 내부에 플라즈마 반복 배치
+    void SpawnPlasmaArea(Rect area)
+    {
+        float tileWidth =
+            Mathf.Max(0.1f, plasmaTileSize.x);
+
+        float tileHeight =
+            Mathf.Max(0.1f, plasmaTileSize.y);
+
+        int columns = Mathf.Max(
+            1,
+            Mathf.CeilToInt(area.width / tileWidth)
+        );
+
+        int rows = Mathf.Max(
+            1,
+            Mathf.CeilToInt(area.height / tileHeight)
+        );
+
+        float width = area.width / columns;
+        float height = area.height / rows;
+
+        for (int x = 0; x < columns; x++)
+        {
+            for (int y = 0; y < rows; y++)
+            {
+                Rect tile = new Rect(
+                    area.xMin + x * width,
+                    area.yMin + y * height,
+                    width,
+                    height
+                );
+
+                GameObject effect = SpawnArea(
+                    plasmaEffectPrefab,
+                    tile,
+                    Color.white,
+                    effectSortingOrder
+                );
+
+                SpriteRenderer sr =
+                    effect.GetComponent<SpriteRenderer>();
+
+                if (sr != null)
+                {
+                    // 반복되는 모양을 자연스럽게 변경
+                    sr.flipX = Random.value > 0.5f;
+                    sr.flipY = Random.value > 0.5f;
+                }
+            }
+        }
+    }
+
+    // 영역 크기에 맞춰 이펙트 생성
+    GameObject SpawnArea(
         GameObject prefab,
-        Rect rect,
+        Rect area,
         Color color,
-        int order)
+        int sortingOrder)
     {
         Vector3 position = new Vector3(
-            rect.center.x,
-            rect.center.y,
-            arenaCenter.position.z);
+            area.center.x,
+            area.center.y,
+            arenaCenter.position.z
+        );
 
         GameObject obj = Instantiate(
             prefab,
             position,
-            Quaternion.identity);
+            Quaternion.identity
+        );
 
         obj.SetActive(true);
 
@@ -353,44 +440,59 @@ public class BossAnnihilationAttack : MonoBehaviour
 
         if (sr != null && sr.sprite != null)
         {
-            Vector2 spriteSize = sr.sprite.bounds.size;
+            Vector2 spriteSize =
+                sr.sprite.bounds.size;
 
-            obj.transform.localScale = new Vector3(
-                rect.width /
-                Mathf.Max(0.01f, spriteSize.x),
+            obj.transform.localScale =
+                new Vector3(
+                    area.width /
+                    Mathf.Max(0.01f, spriteSize.x),
 
-                rect.height /
-                Mathf.Max(0.01f, spriteSize.y),
+                    area.height /
+                    Mathf.Max(0.01f, spriteSize.y),
 
-                1f);
+                    1f
+                );
 
-            sr.enabled = true;
             sr.color = color;
-            sr.sortingOrder = order;
-        }
-        else
-        {
-            Debug.LogError(
-                "[섬멸] 프리팹 SpriteRenderer 확인");
+            sr.sortingOrder = sortingOrder;
+            sr.enabled = true;
         }
 
         spawnedObjects.Add(obj);
+
+        return obj;
     }
 
+    // 보스 스프라이트 변경
     void SetFrame(int index)
     {
         if (bossRenderer == null ||
             attackSprites == null ||
-            attackSprites.Length == 0)
+            index < 0 ||
+            index >= attackSprites.Length)
             return;
 
-        index = Mathf.Clamp(
-            index, 0, attackSprites.Length - 1);
-
         if (attackSprites[index] != null)
-            bossRenderer.sprite = attackSprites[index];
+        {
+            bossRenderer.sprite =
+                attackSprites[index];
+        }
     }
 
+    // 개별 이펙트 제거
+    void RemoveObject(GameObject obj)
+    {
+        spawnedObjects.Remove(obj);
+
+        if (obj != null)
+        {
+            obj.SetActive(false);
+            Destroy(obj);
+        }
+    }
+
+    // 전체 이펙트 제거
     void ClearEffects()
     {
         foreach (GameObject obj in spawnedObjects)
@@ -405,6 +507,7 @@ public class BossAnnihilationAttack : MonoBehaviour
         spawnedObjects.Clear();
     }
 
+    // 공격 종료
     void FinishAttack()
     {
         ClearEffects();
@@ -412,16 +515,21 @@ public class BossAnnihilationAttack : MonoBehaviour
         attacking = false;
 
         if (bossIdle != null && CanAttack())
+        {
             bossIdle.enabled = true;
+        }
     }
 
     void OnDisable()
     {
         StopAllCoroutines();
+
         ClearEffects();
+
         attacking = false;
     }
 
+    // Scene 창에서 범위 확인
     void OnDrawGizmosSelected()
     {
         if (arenaCenter != null)
@@ -433,7 +541,9 @@ public class BossAnnihilationAttack : MonoBehaviour
                 new Vector3(
                     arenaSize.x,
                     arenaSize.y,
-                    0.1f));
+                    0.1f
+                )
+            );
         }
 
         if (safePoints == null)
@@ -450,7 +560,9 @@ public class BossAnnihilationAttack : MonoBehaviour
                     new Vector3(
                         safeSize.x,
                         safeSize.y,
-                        0.1f));
+                        0.1f
+                    )
+                );
             }
         }
     }
